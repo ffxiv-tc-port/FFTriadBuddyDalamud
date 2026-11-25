@@ -30,9 +30,7 @@
 
 ## 安裝
 
-在 Dalamud 設定的「自訂插件庫」加入
-`https://raw.githubusercontent.com/ffxiv-tc-port/DalamudPluginsTC/main/repo.json`
-並啟用，再從插件列表安裝 TriadBuddy。
+`/xlsettings` 開「Dalamud 設定」→「試驗性功能」→「第三方插件倉庫」，加入 `https://raw.githubusercontent.com/ffxiv-tc-port/DalamudPluginsTC/main/repo.json` 並啟用、儲存，再到「插件管理員」（`/xlplugins`）安裝 TriadBuddy；同一個插件只裝這裡的版本，不要同時裝上游版。
 
 ## PvP 支援說明
 
@@ -56,3 +54,5 @@
 3. 在 `plugin/Plugin.cs` 的 `supportedLangCodes` 陣列中加入該語系代碼。
 
 原作者：[MgAl2O4](https://github.com/MgAl2O4)
+
+授權：MIT（見 LICENSE）
