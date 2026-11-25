@@ -12,8 +12,7 @@ reads FFXIV's Triple Triad UI via ImGui/memory scraping to drive solver suggesti
 現況：分支 **`tc-7.30`**，`TriadBuddy.json` 的 `DalamudApiLevel` 是 **13**，UI 已在
 commit `8da1868`「API13 port: ImGui.NET -> Dalamud.Bindings.ImGui」整個換成
 `Dalamud.Bindings.ImGui`。**舊筆記寫「API level 12」「ImGui.NET」的都是 `tc-7.15` 時代的資訊**；
-`tc-7.15` 現在是凍結的 API12 archive，不要往上面提交（GitHub 的 `origin/HEAD` 還指著它，
-clone 完先 `git checkout tc-7.30`）。
+`tc-7.15` 已經不在遠端：`origin` 只有 `tc-7.30` 一個分支，也是預設分支。
 
 ## Project layout
 - `plugin/` — plugin code (windows, UI readers, memory readers, config).
@@ -73,8 +72,8 @@ restoring eagerly in the constructor (data loader may not be ready yet).
   所以 2026-07 那次「TC 的 `ClientLanguage` 從 `ChineseSimplified`(4) 變成
   `TraditionalChinese`(7)、害一堆外掛靜默掉回英文/日文」的事件，**本 repo 不受影響、沒有東西要修**
   ——這是艦隊掃描時已知的誤判來源之一，不要「順手修」。
-  （真的哪天要用 `ClientLanguage`：CI 釘的 Dalamud 13.0.0.6 **沒有** `TraditionalChinese`
-  這個列舉名，必須寫數值 `is 4 or 5 or 7`，寫列舉名本機過、CI 炸。）
+  （真的哪天要用 `ClientLanguage`：CI 現在釘的 `dalamud-pin-v7.30.0.1` 已經有 `TraditionalChinese`
+  這個列舉名；更早的 pin 13.0.0.6 沒有，當時只能寫數值 `is 4 or 5 or 7`。）
 
 ## Solver integration notes
 - `SolverUtils.solverGame` is the single shared solver instance; UI readers
@@ -130,7 +129,7 @@ restoring eagerly in the constructor (data loader may not be ready yet).
 
 - **CI**（`GITHUB_ACTIONS=true`）：路徑是 repo 根目錄的 `lib\`。**repo 裡並沒有 `lib/` 資料夾**
   ——workflow 會先下載釘住的 Dalamud
-  （`ffxiv-tc-port/DalamudPluginsTC` release `dalamud-pin-v13.0.0.6/dalamud-api13-net9.zip`）
+  （`ffxiv-tc-port/Dalamud` release `dalamud-pin-v7.30.0.1/dalamud-api13-net9.zip`，以 workflow 的 `$pinUrl` 為準）
   解壓到 `$GITHUB_WORKSPACE\lib` 再建置。舊筆記只寫「CI 從 `lib/` 解析」會讓人以為那是簽入的資料夾。
 - 🔴 **本機**：csproj 寫死 `$(appdata)\FFXIVSimpleLauncher\Dalamud\Injector`，
   **那裡是啟動器自帶的舊 Dalamud 12.0.2.0**（實測 FileVersion，沒有 `Dalamud.Bindings.ImGui.dll`）。
@@ -148,10 +147,12 @@ restoring eagerly in the constructor (data loader may not be ready yet).
 
   （這裡的 HintPath 是 `$(DalamudLibPath)\Dalamud.dll`，自己有分隔符，路徑結尾**不要**再加反斜線。）
 
-  本機實測可用的 API13 Dalamud：`%APPDATA%\xivlauncher\addon\Hooks\dev`（13.0.0.6，與 CI 同版）、
-  `D:\ffxiv-tc-port\Dalamud\bin\Release`（13.0.0.16，遊戲執行期實際載入的那份）。
+  本機的 API13 Dalamud：`D:\ffxiv-tc-port\Dalamud\bin\Release`（13.0.0.16，本機重建的那份，建置就指這裡；
+  遊戲實際載入的是它部署出去的 `D:\ffxiv-tc-port\DalamudLive`）。`%APPDATA%\xivlauncher\addon\Hooks\dev`
+  是舊的 13.0.0.6，和 CI 現在釘的不同代，不要拿來重現 CI。
   **不要**去覆寫 `%APPDATA%\FFXIVSimpleLauncher\Dalamud\Injector`。
-- ⚠️ CI 釘 13.0.0.6、執行期是 13.0.0.16，**「本機編得過」不等於「CI 編得過」**。
+- ⚠️ CI 釘的是 `dalamud-pin-v7.30.0.1`（檔案版本 13.0.0.16），本機 `bin\Release` 可能比它新：
+  用到 pin 之後才加進 Dalamud 的 API 時，**本機編得過、CI 會編不過**。
 
 ## Versioning / release
 - `BuildNumber.txt`（受 git 追蹤）是建置自動遞增的計數檔，`PersistBuildNumber` target 每次 build +1
@@ -159,6 +160,6 @@ restoring eagerly in the constructor (data loader may not be ready yet).
   小心 `git add -A`。工作區髒掉會讓 `release_plugin.py` 判定「有未提交變更」而**跳過這個外掛不發版**。
 - csproj 的 `<VersionPrefix>7.15.0</VersionPrefix>` **跟實際發版無關**：`release.yml`（只吃
   `workflow_dispatch`）用 `-p:Version=<tag> -p:AssemblyVersion=… -p:FileVersion=…` 從 git tag 覆蓋，
-  再把 `latest.zip` 改名成 `TriadBuddy.zip` 發佈。所以 feed 上是 `v7.20.0.x` 而 csproj 還寫 `7.15.0`
+  再把 `latest.zip` 改名成 `TriadBuddy.zip` 發佈。所以 feed 上是 `v7.30.0.x` 而 csproj 還寫 `7.15.0`
   **不是漏改**，不要去動它。
 - `release_plugin.py` 本來就是平行執行，而且**只推 tag**，不推分支、也不 commit `repo.json`。
