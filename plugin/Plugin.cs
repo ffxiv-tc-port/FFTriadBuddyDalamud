@@ -71,6 +71,7 @@ namespace TriadBuddyPlugin
                 if (state != null) { SolverUtils.solverGame?.UpdateGame(state); }
                 else if (!uiReaderGame.IsVisible) { SolverUtils.solverGame?.DiscardPendingSolve(); }
             };
+            uiReaderGame.OnAddonClosed += () => SolverUtils.solverGame?.OnMatchWindowClosed();
             if (SolverUtils.solverGame != null)
             {
                 SolverUtils.solverGame.OnLocalPlayerSideDetected += (isRed) => uiReaderGame.forcedLocalIsRed = isRed;

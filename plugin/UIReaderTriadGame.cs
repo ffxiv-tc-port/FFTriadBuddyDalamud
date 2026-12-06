@@ -80,8 +80,14 @@ namespace TriadBuddyPlugin
         public bool IsVisible => (status != Status.AddonNotFound) && (status != Status.AddonNotVisible);
 
         public event Action<UIStateTriadGame?>? OnUIStateChanged;
+        // Fired from OnAddonLost: the match window is gone (closed, or replaced by a new instance).
+        public event Action? OnAddonClosed;
 
         private IntPtr addonPtr;
+        // 每幀開頭狀態直接重設成 NoErrors；只有這一幀的結果（有錯取第一個錯、否則取最後狀態）和上一幀不同才記，
+        // 讀不到時不會每幀洗 log。PvPMatch 會蓋掉錯誤狀態，所以錯誤另外記在 frameFirstError。
+        private Status lastReportedStatus = Status.AddonNotFound;
+        private Status frameFirstError = Status.NoErrors;
 
         // Each frame is read into scratchState; it becomes currentState only when it differs, and is then replaced,
         // so a state handed to OnUIStateChanged is never written again. Native pointers in the lists are this frame's only.
@@ -101,10 +107,13 @@ namespace TriadBuddyPlugin
 
         public void OnAddonLost()
         {
+            frameFirstError = Status.NoErrors;
             SetStatus(Status.AddonNotFound);
+            ReportStatusIfChanged();
             SetCurrentState(null);
             addonPtr = IntPtr.Zero;
             manualSideOverrideActive = false;
+            OnAddonClosed?.Invoke();
         }
 
         // Lets the user manually flip which side is "local" when auto-detection gets it wrong.
@@ -123,6 +132,7 @@ namespace TriadBuddyPlugin
         {
             manualSideOverrideActive = false;
             lastKnownLocalIsBlue = true;
+            forcedLocalIsRed = false;
         }
 
         public void OnAddonShown(IntPtr addonPtr)
@@ -139,6 +149,7 @@ namespace TriadBuddyPlugin
             }
 
             status = Status.NoErrors;
+            frameFirstError = Status.NoErrors;
             var newState = scratchState ??= CreateScratchState();
             newState.move = 0;
             newState.isPvP = false;
@@ -219,17 +230,31 @@ namespace TriadBuddyPlugin
             {
                 SetStatus(Status.PvPMatch);
             }
+
+            ReportStatusIfChanged();
         }
 
         private void SetStatus(Status newStatus)
         {
-            if (status != newStatus)
+            status = newStatus;
+            if (newStatus >= Status.FailedToReadMove && frameFirstError == Status.NoErrors)
             {
-                status = newStatus;
-                if (HasErrors)
-                {
-                    Service.logger.Error("ui reader error: " + newStatus);
-                }
+                frameFirstError = newStatus;
+            }
+        }
+
+        private void ReportStatusIfChanged()
+        {
+            var frameResult = (frameFirstError != Status.NoErrors) ? frameFirstError : status;
+            if (frameResult == lastReportedStatus)
+            {
+                return;
+            }
+
+            lastReportedStatus = frameResult;
+            if (frameResult >= Status.FailedToReadMove)
+            {
+                Service.logger.Error("ui reader error: " + frameResult);
             }
         }
 

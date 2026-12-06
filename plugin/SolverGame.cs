@@ -451,6 +451,22 @@ namespace TriadBuddyPlugin
         // 遊戲的對局視窗關掉時呼叫：求解中的結果不再套用（提示本身照舊留著，和之前一樣）。
         public void DiscardPendingSolve() => InvalidatePendingSolve();
 
+        // 對局視窗消失時呼叫：下一場 PvP／大賽的第一次更新才會被當成新對局（重設紅藍方判定）。
+        public void OnMatchWindowClosed()
+        {
+            if (wasPvP)
+            {
+                Service.logger.Information($"[Match] PvP/tournament match window closed: pvpButtonSeen={matchSawPvPButton}, npcNameMismatchSeen={matchSawNameMismatch}, lastLocalIsBlue={matchLastLocalIsBlue}");
+            }
+
+            wasPvP = false;
+        }
+
+        // 每場 PvP／大賽一行的診斷摘要（紅藍方判定的依據），對局開始時重設。
+        private bool matchSawPvPButton;
+        private bool matchSawNameMismatch;
+        private bool matchLastLocalIsBlue;
+
         public void Dispose()
         {
             disposed = true;
@@ -549,15 +565,27 @@ namespace TriadBuddyPlugin
             // UIReaderTriadGame can clear any manual override / stale side guess left over from a previous match.
             // This must NOT reuse OnLocalPlayerSideDetected: that event also fires on every UpdateGame call from the two
             // branches below, so it would wipe the player's manual swap whenever isPvP/status flickers for one scan.
-            if (isPvP && !wasPvP)
+            bool newMatch = isPvP && !wasPvP;
+            if (newMatch)
+            {
+                matchSawPvPButton = false;
+                matchSawNameMismatch = false;
                 OnNewMatchStarted?.Invoke();
+            }
             // When solver detected NPC parse failed = PvP but GetUIStatePvP missed it, the local player must be Red
             // (blue player's name would match an NPC, only the red = local player's name causes parse failure).
-            if (status == Status.FailedToParseNpc && !stateOb!.isPvP)
+            bool assumeLocalRed = status == Status.FailedToParseNpc && !stateOb!.isPvP;
+            if (assumeLocalRed)
                 OnLocalPlayerSideDetected?.Invoke(true);
             else if (!isPvP)
                 OnLocalPlayerSideDetected?.Invoke(false);
             wasPvP = isPvP;
+            if (isPvP)
+            {
+                matchSawPvPButton |= stateOb!.isPvP;
+                matchSawNameMismatch |= status == Status.FailedToParseNpc;
+                matchLastLocalIsBlue = stateOb.localIsBlue;
+            }
 
             // Under "All Open" / "Chaos" rules both hands render unlocked at once (or neither does),
             // so UIReaderTriadGame's unlocked-card heuristic has nothing to key off of and will just
@@ -566,6 +594,10 @@ namespace TriadBuddyPlugin
             bool sideDetectionUnreliable = isPvP && screenOb != null &&
                 screenOb.mods.Exists(m => m is TriadGameModifierAllOpen || m is TriadGameModifierChaos);
             OnSideDetectionReliabilityChanged?.Invoke(!sideDetectionUnreliable);
+            if (newMatch)
+            {
+                Service.logger.Information($"[Match] PvP/tournament match started: pvpButtonVisible={stateOb!.isPvP}, npcNameMatched={status != Status.FailedToParseNpc}, assumeLocalRed={assumeLocalRed}, sideDetectionReliable={!sideDetectionUnreliable}, readerLocalIsBlue={stateOb.localIsBlue}");
+            }
             if (solverNpc != null &&
                 screenOb != null && screenOb.turnState == ScannerTriad.ETurnState.Active &&
                 stateOb != null)
@@ -808,11 +840,22 @@ namespace TriadBuddyPlugin
             var solver = backgroundSolver;
             var gameState = req.state;
 
-            // temporarily switch to red's turn to enumerate red's available actions
+            // temporarily switch to red's turn to enumerate red's available actions;
+            // forcedCardIdx is blue's forced card, red's is never visible on screen
             var origState = gameState.state;
-            gameState.state = ETriadGameState.InProgressRed;
-            solver.FindAvailableActions(gameState, out int availBoardMask, out int availCardsMask);
-            gameState.state = origState;
+            var origForcedCardIdx = gameState.forcedCardIdx;
+            int availBoardMask, availCardsMask;
+            try
+            {
+                gameState.state = ETriadGameState.InProgressRed;
+                gameState.forcedCardIdx = -1;
+                solver.FindAvailableActions(gameState, out availBoardMask, out availCardsMask);
+            }
+            finally
+            {
+                gameState.state = origState;
+                gameState.forcedCardIdx = origForcedCardIdx;
+            }
 
             int bestCardIdx = -1;
             int bestBoardPos = -1;
@@ -828,7 +871,9 @@ namespace TriadBuddyPlugin
                     if (IsStale(req)) return false;
 
                     // clone state and simulate red placing this card
+                    // 複製建構子讓 forcedCardIdx 落在 0（只准藍方出第 0 張）；紅方出完後藍方下一手的強制牌未知。
                     var testState = new TriadGameSimulationState(gameState);
+                    testState.forcedCardIdx = -1;
                     testState.state = ETriadGameState.InProgressRed;
                     bool placed = solver.simulation.PlaceCard(testState, cardIdx, testState.deckRed, ETriadCardOwner.Red, boardPos);
                     if (!placed) continue;
