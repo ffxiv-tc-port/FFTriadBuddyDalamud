@@ -16,6 +16,10 @@ namespace TriadBuddyPlugin
         private readonly UIReaderTriadDeckEdit uiReaderDeckEdit;
 
         private List<Tuple<TriadCard, GameCardInfo>> listCards = new();
+        // Display text per listCards entry, built with the list (and again after a language change) instead of every frame.
+        private readonly List<string> listCardDescs = new();
+        private bool cardDescsStale;
+        private readonly List<int> filteredCards = new();
 
         private int selectedCardIdx;
         private ImGuiTextFilterPtr searchFilter;
@@ -32,6 +36,11 @@ namespace TriadBuddyPlugin
 
             uiReaderDeckEdit.OnVisibilityChanged += (_) => UpdateWindowData();
             UpdateWindowData();
+
+            if (Plugin.CurrentLocManager != null)
+            {
+                Plugin.CurrentLocManager.LocalizationChanged += (_) => { cardDescsStale = true; };
+            }
 
             // doesn't matter will be updated on next draw
             PositionCondition = ImGuiCond.None;
@@ -96,7 +105,18 @@ namespace TriadBuddyPlugin
                 listCards.Sort((a, b) => a.Item1.SortOrder.CompareTo(b.Item1.SortOrder));
             }
 
+            RebuildCardDescs();
             selectedCardIdx = -1;
+        }
+
+        private void RebuildCardDescs()
+        {
+            cardDescsStale = false;
+            listCardDescs.Clear();
+            foreach (var (cardOb, _) in listCards)
+            {
+                listCardDescs.Add($"[{CardUtils.GetOrderDesc(cardOb)}] {CardUtils.GetRarityDesc(cardOb)} {CardUtils.GetUIDesc(cardOb)}");
+            }
         }
 
         public override void PreDraw()
@@ -109,14 +129,19 @@ namespace TriadBuddyPlugin
         {
             searchFilter.Draw("##SearchFilter", WindowContentWidth * ImGuiHelpers.GlobalScale);
 
-            var filteredCards = new List<int>();
+            if (cardDescsStale || listCardDescs.Count != listCards.Count)
+            {
+                RebuildCardDescs();
+            }
+
+            filteredCards.Clear();
             if (ImGui.BeginListBox("##cards", new Vector2(WindowContentWidth * ImGuiHelpers.GlobalScale, ImGui.GetTextLineHeightWithSpacing() * 10)))
             {
                 for (int idx = 0; idx < listCards.Count; idx++)
                 {
                     var (cardOb, cardInfo) = listCards[idx];
 
-                    var itemDesc = $"[{CardUtils.GetOrderDesc(cardOb)}] {CardUtils.GetRarityDesc(cardOb)} {CardUtils.GetUIDesc(cardOb)}";
+                    var itemDesc = listCardDescs[idx];
                     if (searchFilter.PassFilter(itemDesc))
                     {
                         bool isSelected = selectedCardIdx == idx;

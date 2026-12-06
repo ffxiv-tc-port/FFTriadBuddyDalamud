@@ -174,6 +174,19 @@ namespace TriadBuddyPlugin
             SolverUtils.solverDeckOptimize?.AbortOptimizer(forUnload: true);
             SolverUtils.solverGame?.Dispose();
 
+            // 遊戲結束時的卸載旁路不在框架更新裡、也不需要還原；其餘卸載由 Dalamud 排在框架執行緒上呼叫 Dispose。
+            if (Service.framework.IsInFrameworkUpdateThread && !Service.framework.IsFrameworkUnloading)
+            {
+                try
+                {
+                    uiReaderDeckEdit.ResetHighlightsForUnload();
+                }
+                catch (Exception ex)
+                {
+                    Service.logger.Error(ex, "restoring deck edit card colors on unload failed");
+                }
+            }
+
             // RemoveAllWindows 只清單、不呼叫視窗的 Dispose（原生文字過濾器要在那裡釋放）。
             var windows = windowSystem.Windows.ToArray();
             windowSystem.RemoveAllWindows();

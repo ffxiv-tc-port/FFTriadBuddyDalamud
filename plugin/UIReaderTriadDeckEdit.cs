@@ -31,6 +31,11 @@ namespace TriadBuddyPlugin
 
         private List<string> highlightTexPaths = new();
 
+        // Node addresses are this frame's only: filled by CollectCardImageNodes and cleared after use.
+        private readonly List<ulong> nodesL0 = new();
+        private readonly List<ulong> nodesCards = new();
+        private readonly NativeStringSlots cardTexturePaths = new(isAnsi: true);
+
         public string GetAddonName()
         {
             return "GSInfoEditDeck";
@@ -67,43 +72,77 @@ namespace TriadBuddyPlugin
             //                 [2] icon component, 7 children on node list
             //                     [0] image node
 
-            var nodeArrL0 = GUINodeUtils.GetImmediateChildNodes(addon->AtkUnitBase.RootNode);
-            var nodeA = GUINodeUtils.PickNode(nodeArrL0, 9, 14);
-            var nodeB = GUINodeUtils.GetChildNode(nodeA);
-            var nodeArrCards = GUINodeUtils.GetImmediateChildNodes(nodeB);
-            if (nodeArrCards != null)
+            CollectCardImageNodes(addon);
+            for (int idx = 0; idx < nodesCards.Count; idx++)
             {
-                foreach (var nodeD in nodeArrCards)
+                var nodeImage = (AtkResNode*)nodesCards[idx];
+                if (!hasHighlights)
                 {
-                    var nodeE = GUINodeUtils.PickChildNode(nodeD, 2, 3);
-                    var nodeImage = GUINodeUtils.PickChildNode(nodeE, 0, 7);
+                    // no optimizer: reset highlights
+                    nodeImage->MultiplyBlue = 100;
+                    nodeImage->MultiplyRed = 100;
+                    nodeImage->MultiplyGreen = 100;
+                }
+                else
+                {
+                    var texPath = cardTexturePaths.Read(idx, GUINodeUtils.GetNodeTexturePathPtr(nodeImage)) ?? "";
+                    bool shouldHighlight = IsCardTexPathMatching(texPath);
+                    byte colorV = (byte)(shouldHighlight ? 100 : 25);
 
-                    if (nodeImage != null)
-                    {
-                        if (!hasHighlights)
-                        {
-                            // no optimizer: reset highlights
-                            nodeImage->MultiplyBlue = 100;
-                            nodeImage->MultiplyRed = 100;
-                            nodeImage->MultiplyGreen = 100;
-                        }
-                        else
-                        {
-                            var texPath = GUINodeUtils.GetNodeTexturePath(nodeImage) ?? "";
-                            bool shouldHighlight = IsCardTexPathMatching(texPath);
-                            byte colorV = (byte)(shouldHighlight ? 100 : 25);
-
-                            nodeImage->MultiplyBlue = colorV;
-                            nodeImage->MultiplyRed = colorV;
-                            nodeImage->MultiplyGreen = colorV;
-                        }
-                    }
+                    nodeImage->MultiplyBlue = colorV;
+                    nodeImage->MultiplyRed = colorV;
+                    nodeImage->MultiplyGreen = colorV;
                 }
             }
+            nodesCards.Clear();
 
             (cachedState.screenPos, cachedState.screenSize) = GUINodeUtils.GetNodePosAndSize(addon->AtkUnitBase.RootNode);
             cachedState.pageIndex = addon->PageIndex;
             cachedState.cardIndex = addon->CardIndex;
+        }
+
+        // Fills nodesCards with this frame's card icon image nodes (same walk and order as the per-frame update).
+        private unsafe void CollectCardImageNodes(AddonTriadDeckEdit* addon)
+        {
+            GUINodeUtils.CollectImmediateChildNodes(addon->AtkUnitBase.RootNode, nodesL0);
+            var nodeA = GUINodeUtils.PickNode(nodesL0, 9, 14);
+            var nodeB = GUINodeUtils.GetChildNode(nodeA);
+            GUINodeUtils.CollectImmediateChildNodes(nodeB, nodesCards);
+            nodesL0.Clear();
+
+            int numImages = 0;
+            for (int idx = 0; idx < nodesCards.Count; idx++)
+            {
+                var nodeE = GUINodeUtils.PickChildNode((AtkResNode*)nodesCards[idx], 2, 3);
+                var nodeImage = GUINodeUtils.PickChildNode(nodeE, 0, 7);
+                if (nodeImage != null)
+                {
+                    nodesCards[numImages++] = (ulong)nodeImage;
+                }
+            }
+            nodesCards.RemoveRange(numImages, nodesCards.Count - numImages);
+        }
+
+        // 卸載時在框架執行緒呼叫：亮顯會把卡圖變暗，插件不在之後沒人改回來，所以這裡寫回 100。
+        // 位址當場重查，視窗不在或不可見就什麼都不做。
+        public unsafe void ResetHighlightsForUnload()
+        {
+            IntPtr addonPtr = Service.gameGui.GetAddonByName(GetAddonName(), 1);
+            var addon = (AddonTriadDeckEdit*)addonPtr;
+            if (addon == null || addon->AtkUnitBase.RootNode == null || !addon->AtkUnitBase.IsVisible)
+            {
+                return;
+            }
+
+            CollectCardImageNodes(addon);
+            foreach (var nodeAddr in nodesCards)
+            {
+                var nodeImage = (AtkResNode*)nodeAddr;
+                nodeImage->MultiplyBlue = 100;
+                nodeImage->MultiplyRed = 100;
+                nodeImage->MultiplyGreen = 100;
+            }
+            nodesCards.Clear();
         }
 
         public void OnDeckOptimizerVisible(bool isVisible)
