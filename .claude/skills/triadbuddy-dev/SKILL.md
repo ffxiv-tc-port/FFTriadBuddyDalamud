@@ -20,7 +20,8 @@ commit `8da1868`「API13 port: ImGui.NET -> Dalamud.Bindings.ImGui」整個換�
   types like `TriadGameSimulation`, `TriadNpc`, `TriadCard`).
 - `assets/loc/*.json` — per-locale string tables (Crowdin format:
   `{ "KEY": { "message": "..." } }`).
-- `data/` — static game data (cards, NPCs).
+- `data/` — card/NPC database classes and the Lumina loader (`GameDataLoader.cs`);
+  no bundled data files, everything is read from the game's sheets at runtime.
 
 ## UI reader pattern
 Each game addon that needs scraping gets its own `UIReaderTriadXxx` class:
@@ -96,10 +97,13 @@ restoring eagerly in the constructor (data loader may not be ready yet).
 - **Red/blue side detection is heuristic, not authoritative.** `lastKnownLocalIsBlue`
   in `UIReaderTriadGame.cs` is inferred from which deck has unlocked cards,
   overridden by `forcedLocalIsRed` (driven by `SolverGame.OnLocalPlayerSideDetected`,
-  which itself infers "must be red" only from an NPC-name-parse failure during
-  PvP). `forcedLocalIsRed` must only be reset at genuine match-start
-  transitions (`isPvP && !wasPvP`) — resetting it every frame wipes out a
-  correct detection mid-match. A manual override (`ToggleLocalSide` /
+  which sets it only when the NPC name fails to parse and the PvP button is not
+  visible). It is cleared by every NPC-match update (`!isPvP`) and at a PvP /
+  tournament match start (`isPvP && !wasPvP` → `OnNewMatchStarted` →
+  `ResetSideDetectionForNewMatch`), never on other PvP frames — resetting it
+  every frame wipes out a correct detection mid-match. `wasPvP` is cleared when
+  the TripleTriad window goes away (`UIReaderTriadGame.OnAddonClosed` →
+  `SolverGame.OnMatchWindowClosed`), so each new match triggers the reset. A manual override (`ToggleLocalSide` /
   `manualSideOverrideActive`) exists as a user-facing escape hatch (swap-side
   button in `PluginWindowStatus.cs`, PvP-only) since the heuristic can still
   misjudge in edge cases like chaos rules (no cards ever "unlocked").

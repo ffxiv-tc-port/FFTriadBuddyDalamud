@@ -2,7 +2,7 @@
   "Author": "MgAl2O4",
   "Name": "TriadBuddy",
   "Punchline": "九宮幻卡解牌助手",
-  "Description": "九宮幻卡解牌工具，僅支援 NPC 對戰。\n- 小遊戲進行時提示下一步最佳出牌\n- 對戰前評估所有牌組預設\n- NPC 牌組優化器\n- 為卡牌收藏視窗新增更多細節",
+  "Description": "九宮幻卡解牌工具。\n- 小遊戲進行時提示下一步最佳出牌（NPC 對戰；玩家對戰與錦標賽需在設定指定對手卡組，或用選拔規則讀到的候選卡）\n- 玩家對戰與錦標賽的紅藍方是自動推測，判斷錯時可在狀態視窗手動交換\n- 選拔規則的錦標賽：建議每組選哪一個\n- 對戰前評估所有牌組預設\n- NPC 牌組優化器\n- 為卡牌收藏視窗新增更多細節",
   "InternalName": "TriadBuddy",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 13,
