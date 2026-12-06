@@ -170,8 +170,24 @@ namespace TriadBuddyPlugin
         {
             Service.commandManager.RemoveHandler("/triadbuddy");
             Service.framework.Update -= Framework_Update;
+            // 放開暫停並中止：暫停中的最佳化迴圈只有 SetPaused(false) 放得開，而放開它的框架更新已經退訂。
+            SolverUtils.solverDeckOptimize?.AbortOptimizer(forUnload: true);
             SolverUtils.solverGame?.Dispose();
+
+            // RemoveAllWindows 只清單、不呼叫視窗的 Dispose（原生文字過濾器要在那裡釋放）。
+            var windows = windowSystem.Windows.ToArray();
             windowSystem.RemoveAllWindows();
+            foreach (var window in windows)
+            {
+                try
+                {
+                    (window as IDisposable)?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Service.logger.Error(ex, $"disposing window {window.WindowName} failed");
+                }
+            }
         }
 
         private void OnCommand(string command, string args)

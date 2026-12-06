@@ -84,10 +84,6 @@ namespace TriadBuddyPlugin
             cardImageBox.Y = cardImagePos[4].Y + cardImageSize.Y;
 
             SizeCondition = ImGuiCond.None;
-            SizeConstraints = new WindowSizeConstraints
-            {
-                MinimumSize = new Vector2(cardImageSize.X * 4, (cardImageSize.Y * 2) + ImGui.GetTextLineHeight() * 8),
-            };
 
             if (Plugin.CurrentLocManager != null)
             {
@@ -114,6 +110,17 @@ namespace TriadBuddyPlugin
         public void Dispose()
         {
             // ...
+        }
+
+        // 建構子不在框架執行緒、沒有 ImGui 字級可讀，所以在這裡算。卡圖以原始像素畫、文字高度已含縮放，
+        // 而 Window 會再乘一次 GlobalScale，所以整個除回去。
+        public override void PreDraw()
+        {
+            base.PreDraw();
+            SizeConstraints = new WindowSizeConstraints
+            {
+                MinimumSize = new Vector2(cardImageSize.X * 4, (cardImageSize.Y * 2) + ImGui.GetTextLineHeight() * 8) / ImGuiHelpers.GlobalScale,
+            };
         }
 
         private void UpdateLocalizationCache()
@@ -565,6 +572,12 @@ namespace TriadBuddyPlugin
 
         private void AbortOptimizer()
         {
+            if (solver != null)
+            {
+                solver.AbortOptimizer(forUnload: false);
+                return;
+            }
+
             deckOptimizer.SetPaused(false);
             deckOptimizer.AbortProcess();
         }
