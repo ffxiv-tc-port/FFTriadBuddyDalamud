@@ -34,6 +34,12 @@ namespace TriadBuddyPlugin
         public bool tournamentComputeFailed;
         public event Action? OnTournamentSuggestionReady;
 
+        // 契約：結果三欄只在 tournamentLock 內、且世代號仍是最新時寫入；先開始的計算較晚完成也不會蓋掉新結果。
+        private readonly object tournamentLock = new();
+        private int tournamentGeneration;
+        private volatile bool tournamentComputing;
+        public bool IsTournamentComputing => tournamentComputing;
+
         private TriadNpc GetPvPNpc()
         {
             if (pvpNpc == null) RebuildPvPNpc();
@@ -149,7 +155,12 @@ namespace TriadBuddyPlugin
         {
             if (tournamentGroups == null || tournamentGroups.Length != 3)
             {
-                bestTournamentOptions = null;
+                lock (tournamentLock)
+                {
+                    tournamentGeneration++;
+                    bestTournamentOptions = null;
+                    tournamentComputing = false;
+                }
                 OnTournamentSuggestionReady?.Invoke();
                 return;
             }
@@ -157,7 +168,13 @@ namespace TriadBuddyPlugin
             // Capture group data for background thread.
             var groups = tournamentGroups;
             var ruleNames = tournamentRuleNames.ToList();
-            tournamentComputeFailed = false;
+            int generation;
+            lock (tournamentLock)
+            {
+                generation = ++tournamentGeneration;
+                tournamentComputeFailed = false;
+                tournamentComputing = true;
+            }
 
             Task.Run(() =>
             {
@@ -204,6 +221,10 @@ namespace TriadBuddyPlugin
 
                         foreach (var oppCards in oppCombos)
                         {
+                            // 卸載或已有更新的候選：這一輪的結果不會被採用，提早結束。
+                            if (disposed || Volatile.Read(ref tournamentGeneration) != generation)
+                                return;
+
                             var oppDeck = new TriadDeck();
                             oppDeck.knownCards.AddRange(oppCards);
 
@@ -227,21 +248,35 @@ namespace TriadBuddyPlugin
                         }
                     }
 
-                    bestTournamentOptions = bestOpts;
-                    bestTournamentWinRate = bestWin;
+                    lock (tournamentLock)
+                    {
+                        if (tournamentGeneration != generation)
+                            return;
+                        bestTournamentOptions = bestOpts;
+                        bestTournamentWinRate = bestWin;
+                        tournamentComputing = false;
+                    }
                     Service.logger.Info($"[TournamentDeck] Best deck: group0→opt{bestOpts[0]}, group1→opt{bestOpts[1]}, group2→opt{bestOpts[2]}, win={bestWin:P0}");
                 }
                 catch (Exception ex)
                 {
                     // Without this, an exception here would fault the Task silently: OnTournamentSuggestionReady
                     // would never fire and the UI would be stuck showing "Computing..." forever.
-                    Service.logger.Error(ex, "[TournamentDeck] Failed to compute deck suggestion");
-                    bestTournamentOptions = null;
-                    tournamentComputeFailed = true;
+                    lock (tournamentLock)
+                    {
+                        if (tournamentGeneration != generation)
+                            return;
+                        bestTournamentOptions = null;
+                        tournamentComputeFailed = true;
+                        tournamentComputing = false;
+                    }
+                    if (!disposed)
+                        Service.logger.Error(ex, "[TournamentDeck] Failed to compute deck suggestion");
                 }
                 finally
                 {
-                    OnTournamentSuggestionReady?.Invoke();
+                    if (!disposed)
+                        OnTournamentSuggestionReady?.Invoke();
                 }
             });
         }

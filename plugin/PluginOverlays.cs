@@ -28,7 +28,6 @@ namespace TriadBuddyPlugin
 
         // overlay: tournament deck suggestion
         private bool hasTournamentDeck;
-        private bool tournamentSuggestionReady;
 
         public PluginOverlays(UIReaderTriadGame uiReaderGame, UIReaderTriadPrep uiReaderPrep)
         {
@@ -38,7 +37,6 @@ namespace TriadBuddyPlugin
             if (SolverUtils.solverGame != null)
             {
                 SolverUtils.solverGame.OnMoveChanged += OnSolverMove;
-                SolverUtils.solverGame.OnTournamentSuggestionReady += () => tournamentSuggestionReady = true;
             }
 
             uiReaderPrep.OnDeckSelectionChanged += (active) => hasDeckSelection = active;
@@ -47,7 +45,7 @@ namespace TriadBuddyPlugin
         public void SetTournamentDeckReader(UIReaderTriadTournamentDeck reader)
         {
             uiReaderTournamentDeck = reader;
-            reader.OnAddonVisibilityChanged += (visible) => { hasTournamentDeck = visible; if (!visible) tournamentSuggestionReady = false; };
+            reader.OnAddonVisibilityChanged += (visible) => hasTournamentDeck = visible;
         }
 
         public void OnSolverMove(bool foundMove)
@@ -150,6 +148,8 @@ namespace TriadBuddyPlugin
         {
             if (uiReaderTournamentDeck == null || SolverUtils.solverGame == null) return;
 
+            // 就緒＝這個視窗的候選已讀到、且沒有計算在跑；候選沒變時重開視窗不會重算，直接顯示上次的建議。
+            bool tournamentSuggestionReady = uiReaderTournamentDeck.HasReadCurrentWindow && !SolverUtils.solverGame.IsTournamentComputing;
             var opts = SolverUtils.solverGame.bestTournamentOptions;
             var drawList = ImGui.GetForegroundDrawList(ImGuiHelpers.MainViewport);
             var vpPos = ImGuiHelpers.MainViewport.Pos;
