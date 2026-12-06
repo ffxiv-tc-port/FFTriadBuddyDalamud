@@ -15,11 +15,9 @@ namespace MgAl2O4.Utils
         {
             if (maybeCompNode != null && (int)maybeCompNode->Type >= 1000)
             {
-                var compNode = (AtkComponentNode*)maybeCompNode;
-                if (compNode->Component->UldManager.NodeListCount == expectedNumChildren && childIdx < expectedNumChildren)
-                {
-                    return compNode->Component->UldManager.NodeList[childIdx];
-                }
+                // 元件還在載入時 Component／NodeList 可能是 null（NodeListCount 對得上也一樣）。
+                var compPtr = ((AtkComponentNode*)maybeCompNode)->Component;
+                return PickChildNode(compPtr, childIdx, expectedNumChildren);
             }
 
             return null;
@@ -27,7 +25,8 @@ namespace MgAl2O4.Utils
 
         public static unsafe AtkResNode* PickChildNode(AtkComponentBase* compPtr, int childIdx, int expectedNumChildren)
         {
-            if (compPtr != null && compPtr->UldManager.NodeListCount == expectedNumChildren && childIdx < expectedNumChildren)
+            if (compPtr != null && compPtr->UldManager.NodeList != null &&
+                compPtr->UldManager.NodeListCount == expectedNumChildren && childIdx >= 0 && childIdx < expectedNumChildren)
             {
                 return compPtr->UldManager.NodeList[childIdx];
             }
@@ -169,16 +168,20 @@ namespace MgAl2O4.Utils
             if (maybeImageNode != null && maybeImageNode->Type == NodeType.Image)
             {
                 var imageNode = (AtkImageNode*)maybeImageNode;
-                if (imageNode->PartsList != null && imageNode->PartId <= imageNode->PartsList->PartCount)
+                var partsList = imageNode->PartsList;
+                if (partsList != null && partsList->Parts != null && imageNode->PartId < partsList->PartCount)
                 {
-                    var textureInfo = imageNode->PartsList->Parts[imageNode->PartId].UldAsset;
-                    var texType = textureInfo->AtkTexture.TextureType;
-                    if (texType == TextureType.Resource)
+                    var textureInfo = partsList->Parts[imageNode->PartId].UldAsset;
+                    if (textureInfo != null && textureInfo->AtkTexture.TextureType == TextureType.Resource)
                     {
-                        var texFileNameStdString = &textureInfo->AtkTexture.Resource->TexFileResourceHandle->ResourceHandle.FileName;
-                        return texFileNameStdString->Length < 16
-                            ? texFileNameStdString->Buffer
-                            : texFileNameStdString->BufferPtr;
+                        var resource = textureInfo->AtkTexture.Resource;
+                        if (resource != null && resource->TexFileResourceHandle != null)
+                        {
+                            var texFileNameStdString = &resource->TexFileResourceHandle->ResourceHandle.FileName;
+                            return texFileNameStdString->Length < 16
+                                ? texFileNameStdString->Buffer
+                                : texFileNameStdString->BufferPtr;
+                        }
                     }
                 }
             }

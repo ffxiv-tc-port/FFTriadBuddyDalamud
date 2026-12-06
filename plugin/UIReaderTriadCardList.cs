@@ -3,6 +3,7 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using MgAl2O4.Utils;
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -24,7 +25,7 @@ namespace TriadBuddyPlugin
             [FieldOffset(0x2a6)] public byte NumSideL;
             [FieldOffset(0x2a8)] public int CardIconId;                 // texture id for button (82100+) or 0 when missing
 
-            [FieldOffset(0x334)] public byte FilterMode;                // 0xD = all, 0x3 = only owned, 0xC = only missing
+            [FieldOffset(0x334)] public byte FilterMode;                // 0x7 = only owned, 0xA = only missing, anything else = all
             [FieldOffset(0x52c)] public byte PageIndex;                 // ignores writes
             [FieldOffset(0x534)] public byte CardIndex;                 // can be written to, yay!
         }
@@ -61,6 +62,7 @@ namespace TriadBuddyPlugin
         public bool HasErrors => false;
 
         private IntPtr cachedAddonAgentPtr;
+        private readonly List<ulong> nodesL0 = new();
 
         public string GetAddonName()
         {
@@ -208,11 +210,12 @@ namespace TriadBuddyPlugin
             //     [2] description section, simple node, 4 children
             //         [0] text
 
-            var nodeArrL0 = GUINodeUtils.GetImmediateChildNodes(addon->AtkUnitBase.RootNode);
-            var nodeDescripion = GUINodeUtils.PickNode(nodeArrL0, 2, 9);
+            GUINodeUtils.CollectImmediateChildNodes(addon->AtkUnitBase.RootNode, nodesL0);
+            var nodeDescripion = GUINodeUtils.PickNode(nodesL0, 2, 9);
             cachedState.descNodeAddr = (ulong)GUINodeUtils.GetChildNode(nodeDescripion);
+            nodesL0.Clear();
 
-            return (cachedState.descNodeAddr == 0);
+            return (cachedState.descNodeAddr != 0);
         }
     }
 
