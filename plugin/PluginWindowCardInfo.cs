@@ -110,7 +110,7 @@ namespace TriadBuddyPlugin
         {
             base.PreDraw();
             var requestedSize = uiReaderCardList.cachedState.descriptionSize / ImGuiHelpers.GlobalScale;
-            if (ImGuiHelpers.GlobalScale > 1.0f)
+            if (UiScale.Px(1.0f) > 1.0f)
             {
                 requestedSize.Y = Math.Max(requestedSize.Y, ImGui.GetTextLineHeight() * 6.5f);
             }

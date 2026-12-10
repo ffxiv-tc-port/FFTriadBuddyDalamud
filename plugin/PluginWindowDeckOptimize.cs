@@ -270,7 +270,7 @@ namespace TriadBuddyPlugin
             var currentPos = ImGui.GetCursorPos();
             var availRegionWidth = ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X;
 
-            ImGui.SetCursorPos(new Vector2(availRegionWidth - (20 * ImGuiHelpers.GlobalScale), orgPos.Y));
+            ImGui.SetCursorPos(new Vector2(availRegionWidth - (UiScale.Px(20)), orgPos.Y));
             if (ImGuiComponents.IconButton(FontAwesomeIcon.Cog))
             {
                 OnConfigRequested?.Invoke();
@@ -281,8 +281,8 @@ namespace TriadBuddyPlugin
             ImGui.SameLine();
             ImGui.Dummy(new Vector2(75 * 2, 1));
 
-            var centerOffset = new Vector2((availRegionWidth - cardImageBox.X) / 2, 10 * ImGuiHelpers.GlobalScale);
-            var footerPosY = currentPos.Y + cardImageBox.Y + (20 * ImGuiHelpers.GlobalScale);
+            var centerOffset = new Vector2((availRegionWidth - cardImageBox.X) / 2, UiScale.Px(10));
+            var footerPosY = currentPos.Y + cardImageBox.Y + (UiScale.Px(20));
 
             for (int idx = 0; idx < cardImagePos.Length; idx++)
             {
@@ -345,7 +345,7 @@ namespace TriadBuddyPlugin
             if (!isOptimizerRunning)
             {
                 var textSize = ImGui.CalcTextSize(locOptimizeGuess);
-                textSize.X += 75.0f * ImGuiHelpers.GlobalScale;
+                textSize.X += UiScale.Px(75.0f);
                 if (ImGui.Button(locOptimizeGuess, new Vector2(textSize.X, 0)))
                 {
                     OptimizerGuess();
@@ -406,7 +406,7 @@ namespace TriadBuddyPlugin
                     var textSizeR = ImGui.CalcTextSize(textR);
                     var textSizePadding = ImGui.CalcTextSize("#");
 
-                    var padding = 0 * ImGuiHelpers.GlobalScale;
+                    var padding = UiScale.Px(0);
                     var relativeDrawY = cardImageSize.Y * 3 / 4;
                     if (relativeDrawY + padding + textSizeD.Y > cardImageSize.Y)
                     {

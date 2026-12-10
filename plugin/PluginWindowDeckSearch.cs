@@ -46,8 +46,6 @@ namespace TriadBuddyPlugin
             PositionCondition = ImGuiCond.None;
             SizeCondition = ImGuiCond.Always;
 
-            SizeConstraints = new WindowSizeConstraints() { MinimumSize = new Vector2(WindowContentWidth + 20, 0), MaximumSize = new Vector2(WindowContentWidth + 20, 1000) };
-
             ForceMainWindow = true;
             RespectCloseHotkey = false;
             Flags = ImGuiWindowFlags.NoDecoration |
@@ -122,12 +120,14 @@ namespace TriadBuddyPlugin
         public override void PreDraw()
         {
             base.PreDraw();
+            // Window 套用時會再乘 GlobalScale；字級要在繪製期間才讀得到，所以在這裡算。
+            SizeConstraints = new WindowSizeConstraints() { MinimumSize = UiScale.WindowPx(WindowContentWidth + 20, 0), MaximumSize = UiScale.WindowPx(WindowContentWidth + 20, 1000) };
             Position = new Vector2(uiReaderDeckEdit.cachedState.screenPos.X + uiReaderDeckEdit.cachedState.screenSize.X + 10, uiReaderDeckEdit.cachedState.screenPos.Y);
         }
 
         public override void Draw()
         {
-            searchFilter.Draw("##SearchFilter", WindowContentWidth * ImGuiHelpers.GlobalScale);
+            searchFilter.Draw("##SearchFilter", UiScale.Px(WindowContentWidth));
 
             if (cardDescsStale || listCardDescs.Count != listCards.Count)
             {
@@ -135,7 +135,7 @@ namespace TriadBuddyPlugin
             }
 
             filteredCards.Clear();
-            if (ImGui.BeginListBox("##cards", new Vector2(WindowContentWidth * ImGuiHelpers.GlobalScale, ImGui.GetTextLineHeightWithSpacing() * 10)))
+            if (ImGui.BeginListBox("##cards", new Vector2(UiScale.Px(WindowContentWidth), ImGui.GetTextLineHeightWithSpacing() * 10)))
             {
                 for (int idx = 0; idx < listCards.Count; idx++)
                 {

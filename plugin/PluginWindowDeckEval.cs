@@ -164,17 +164,17 @@ namespace TriadBuddyPlugin
             var hintPosY = windowMin.Y + ((windowSize.Y - textSize.Y) * 0.5f);
             var hintPosX = windowMin.X + ((windowSize.X - textSize.X) * 0.5f);
 
-            var btnStartX = windowSize.X - btnSize.X - (10 * ImGuiHelpers.GlobalScale);
+            var btnStartX = windowSize.X - btnSize.X - (UiScale.Px(10));
             var btnStartY = windowMin.Y;
             var optimizeSize = ImGui.CalcTextSize(locOptimize);
-            var optimizeStartX = btnStartX - optimizeSize.X - (5 * ImGuiHelpers.GlobalScale);
+            var optimizeStartX = btnStartX - optimizeSize.X - (UiScale.Px(5));
 
             var statsSize = ImGui.CalcTextSize(locNpcStats);
-            var statsStartX = btnStartX - statsSize.X - (5 * ImGuiHelpers.GlobalScale);
+            var statsStartX = btnStartX - statsSize.X - (UiScale.Px(5));
 
             if (optimizerWindow.CanRunOptimizer() && hasNpc)
             {
-                hintPosX = Math.Max(windowMin.X + (10 * ImGuiHelpers.GlobalScale), Math.Min(hintPosX, optimizeStartX - (20 * ImGuiHelpers.GlobalScale) - textSize.X));
+                hintPosX = Math.Max(windowMin.X + (UiScale.Px(10)), Math.Min(hintPosX, optimizeStartX - (UiScale.Px(20)) - textSize.X));
             }
 
             // use TextUnformatted here, hint text contains user created string (deck name) and can blow up imgui (e.g. deadly '%' chars)

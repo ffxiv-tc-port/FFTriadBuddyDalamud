@@ -74,8 +74,6 @@ namespace TriadBuddyPlugin
 
             IsOpen = false;
 
-            SizeConstraints = new WindowSizeConstraints() { MinimumSize = new Vector2(350, 0), MaximumSize = new Vector2(700, 3000) };
-
             Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoScrollbar;
 
             if (Plugin.CurrentLocManager != null)
@@ -128,6 +126,13 @@ namespace TriadBuddyPlugin
             locPvpUnknownCard = Localization.Localize("PVP_UnknownCard", "(unknown)");
             locPvpBestRedMove = Localization.Localize("PVP_BestRedMove", "Best opp.pos:");
             locPvpSetDeck = Localization.Localize("PVP_SetDeck", "Set opponent deck for hints");
+        }
+
+        public override void PreDraw()
+        {
+            base.PreDraw();
+            // Window 套用時會再乘 GlobalScale；字級要在繪製期間才讀得到，所以在這裡算。
+            SizeConstraints = new WindowSizeConstraints() { MinimumSize = UiScale.WindowPx(350, 0), MaximumSize = UiScale.WindowPx(700, 3000) };
         }
 
         public override void OnOpen()
@@ -324,7 +329,7 @@ namespace TriadBuddyPlugin
 
             if (isPvPMatch)
             {
-                ImGui.SameLine(availRegionWidth - (80 * ImGuiHelpers.GlobalScale));
+                ImGui.SameLine(availRegionWidth - (UiScale.Px(80)));
                 bool needsConfirm = !uiReaderGame.sideDetectionReliable;
                 if (needsConfirm)
                 {
@@ -344,7 +349,7 @@ namespace TriadBuddyPlugin
                 }
             }
 
-            ImGui.SameLine(availRegionWidth - (50 * ImGuiHelpers.GlobalScale));
+            ImGui.SameLine(availRegionWidth - (UiScale.Px(50)));
             if (ImGuiComponents.IconButton(FontAwesomeIcon.Bug))
             {
                 showDebugDetails = !showDebugDetails;
@@ -354,7 +359,7 @@ namespace TriadBuddyPlugin
                 ImGui.SetTooltip(locDebugMode);
             }
 
-            ImGui.SameLine(availRegionWidth - (20 * ImGuiHelpers.GlobalScale));
+            ImGui.SameLine(availRegionWidth - (UiScale.Px(20)));
             if (ImGuiComponents.IconButton(FontAwesomeIcon.Cog))
             {
                 showConfigs = true;

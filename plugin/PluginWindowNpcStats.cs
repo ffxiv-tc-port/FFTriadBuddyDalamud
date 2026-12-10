@@ -36,8 +36,6 @@ namespace TriadBuddyPlugin
 
             IsOpen = false;
 
-            SizeConstraints = new WindowSizeConstraints() { MinimumSize = new Vector2(350, 0), MaximumSize = new Vector2(700, 800) };
-
             Flags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoScrollbar;
             RespectCloseHotkey = false;
 
@@ -88,6 +86,13 @@ namespace TriadBuddyPlugin
 
                 IsOpen = true;
             }
+        }
+
+        public override void PreDraw()
+        {
+            base.PreDraw();
+            // Window 套用時會再乘 GlobalScale；字級要在繪製期間才讀得到，所以在這裡算。
+            SizeConstraints = new WindowSizeConstraints() { MinimumSize = UiScale.WindowPx(350, 0), MaximumSize = UiScale.WindowPx(700, 800) };
         }
 
         public override void Draw()

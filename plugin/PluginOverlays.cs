@@ -171,8 +171,8 @@ namespace TriadBuddyPlugin
                 {
                     float winRate = SolverUtils.solverGame.bestTournamentWinRate;
                     string label = $"{Localization.Localize("TD_Recommended", "Recommended")} {winRate:P0}";
-                    var textPos = labelPos + vpPos + new Vector2(0, -22 * ImGuiHelpers.GlobalScale);
-                    drawList.AddRectFilled(textPos, textPos + new Vector2(ImGui.CalcTextSize(label).X + 8, 20 * ImGuiHelpers.GlobalScale), 0xC0000000, 3.0f);
+                    var textPos = labelPos + vpPos + new Vector2(0, -UiScale.Px(22));
+                    drawList.AddRectFilled(textPos, textPos + new Vector2(ImGui.CalcTextSize(label).X + 8, UiScale.Px(20)), 0xC0000000, 3.0f);
                     drawList.AddText(textPos + new Vector2(4, 2), colorWin, label);
                 }
             }
@@ -188,8 +188,8 @@ namespace TriadBuddyPlugin
                         ? Localization.Localize("TD_Failed", "Failed to compute")
                         : Localization.Localize("TD_Computing", "Computing...");
                     uint labelColor = failed ? colorLose : 0xFFFFFFFF;
-                    var textPos = pos + vpPos + new Vector2(0, -22 * ImGuiHelpers.GlobalScale);
-                    drawList.AddRectFilled(textPos, textPos + new Vector2(ImGui.CalcTextSize(label).X + 8, 20 * ImGuiHelpers.GlobalScale), 0xC0000000, 3.0f);
+                    var textPos = pos + vpPos + new Vector2(0, -UiScale.Px(22));
+                    drawList.AddRectFilled(textPos, textPos + new Vector2(ImGui.CalcTextSize(label).X + 8, UiScale.Px(20)), 0xC0000000, 3.0f);
                     drawList.AddText(textPos + new Vector2(4, 2), labelColor, label);
                 }
             }
