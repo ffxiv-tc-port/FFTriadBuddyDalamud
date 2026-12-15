@@ -30,40 +30,79 @@ namespace TriadBuddyPlugin
 
             Action<object?> solverAction = (ctxOb) =>
             {
-                var ctx = ctxOb as SolverUtils.DeckSolverContext;
-                if (ctx != null && ctx.solver != null && ctx.gameState != null)
+                // 射後不理的工作：例外沒有人接，暫停一定要在 finally 放開，否則卡組最佳化永遠停住。
+                try
                 {
-                    ctx.solver.FindNextMove(ctx.gameState, out _, out _, out var solverResult);
-                    callback?.Invoke(solverResult);
+                    var ctx = ctxOb as SolverUtils.DeckSolverContext;
+                    if (ctx != null && ctx.solver != null && ctx.gameState != null)
+                    {
+                        ctx.solver.FindNextMove(ctx.gameState, out _, out _, out var solverResult);
+                        callback?.Invoke(solverResult);
+                    }
                 }
-
-                SetPauseForOptimizedDeck(false);
+                catch (Exception ex)
+                {
+                    Service.logger.Error(ex, "[SolverDeckOptimize] optimized deck evaluation failed");
+                }
+                finally
+                {
+                    SetPauseForOptimizedDeck(false);
+                }
             };
 
             new TaskFactory().StartNew(solverAction, calcContext);
         }
 
+        // 契約：三個暫停旗標、SetPaused 與中止都在 pauseLock 內，框架執行緒與工作執行緒交錯時不會留下錯的暫停狀態。
+        // 鎖內只改旗標與事件，不呼叫回呼、不做 I/O。卸載後不再暫停，暫停中的最佳化迴圈才放得開。
+        private readonly object pauseLock = new();
+        private bool unloading;
+
         public void SetPauseForGameSolver(bool wantsPause)
         {
-            pauseOptimizerForSolver = wantsPause;
-            UpdateDeckOptimizerPause();
+            lock (pauseLock)
+            {
+                pauseOptimizerForSolver = wantsPause;
+                UpdateDeckOptimizerPause();
+            }
         }
 
         public void SetPauseForPreGameDecks(bool wantsPause)
         {
-            pauseOptimizerForDeckEval = wantsPause;
-            UpdateDeckOptimizerPause();
+            lock (pauseLock)
+            {
+                pauseOptimizerForDeckEval = wantsPause;
+                UpdateDeckOptimizerPause();
+            }
         }
 
         private void SetPauseForOptimizedDeck(bool wantsPause)
         {
-            pauseOptimizerForOptimizedEval = wantsPause;
-            UpdateDeckOptimizerPause();
+            lock (pauseLock)
+            {
+                pauseOptimizerForOptimizedEval = wantsPause;
+                UpdateDeckOptimizerPause();
+            }
+        }
+
+        // Stops a running optimization: aborts and releases the pause so the loop can see the abort.
+        public void AbortOptimizer(bool forUnload)
+        {
+            lock (pauseLock)
+            {
+                if (forUnload)
+                {
+                    unloading = true;
+                }
+
+                deckOptimizer.AbortProcess();
+                deckOptimizer.SetPaused(false);
+            }
         }
 
         private void UpdateDeckOptimizerPause()
         {
-            deckOptimizer.SetPaused(pauseOptimizerForSolver || pauseOptimizerForDeckEval || pauseOptimizerForOptimizedEval);
+            deckOptimizer.SetPaused(!unloading && (pauseOptimizerForSolver || pauseOptimizerForDeckEval || pauseOptimizerForOptimizedEval));
         }
     }
 }

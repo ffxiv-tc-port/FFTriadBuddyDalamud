@@ -1,4 +1,4 @@
-﻿using Dalamud;
+using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
@@ -27,8 +27,8 @@ namespace TriadBuddyPlugin
         private int selectedCardIdx;
         private int selectedNpcIdx;
         private int filterMode = -1;
-        private ImGuiTextFilter searchFilterCard;
-        private ImGuiTextFilter searchFilterNpc;
+        private ImGuiTextFilterPtr searchFilterCard;
+        private ImGuiTextFilterPtr searchFilterNpc;
 
         private bool showNpcMatchesOnly = false;
         private bool showNotOwnedOnly = false;
@@ -54,11 +54,10 @@ namespace TriadBuddyPlugin
             this.uiReaderCardList = uiReaderCardList;
             this.statsWindow = statsWindow;
 
-            var searchFilterCard = new ImGuiTextFilter();
-            searchFilterCard.Build();
-            
-            var searchFilterNpc = new ImGuiTextFilter();
-            searchFilterNpc.Build();
+            this.searchFilterCard = ImGui.ImGuiTextFilter();
+            this.searchFilterCard.Build();
+            this.searchFilterNpc = ImGui.ImGuiTextFilter();
+            this.searchFilterNpc.Build();
 
             uiReaderCardList.OnVisibilityChanged += (_) => UpdateWindowData();
             uiReaderCardList.OnUIStateChanged += OnUIStateChanged;
@@ -75,8 +74,6 @@ namespace TriadBuddyPlugin
             // doesn't matter will be updated on next draw
             PositionCondition = ImGuiCond.None;
             SizeCondition = ImGuiCond.Always;
-
-            SizeConstraints = new WindowSizeConstraints() { MinimumSize = new Vector2(WindowContentWidth + 20, 0), MaximumSize = new Vector2(WindowContentWidth + 20, 1000) };
 
             ForceMainWindow = true;
             RespectCloseHotkey = false;
@@ -185,6 +182,9 @@ namespace TriadBuddyPlugin
 
         public override void PreDraw()
         {
+            base.PreDraw();
+            // Window 套用時會再乘 GlobalScale；字級要在繪製期間才讀得到，所以在這裡算。
+            SizeConstraints = new WindowSizeConstraints() { MinimumSize = UiScale.WindowPx(WindowContentWidth + 20, 0), MaximumSize = UiScale.WindowPx(WindowContentWidth + 20, 1000) };
             Position = new Vector2(uiReaderCardList.cachedState.screenPos.X + uiReaderCardList.cachedState.screenSize.X + 10, uiReaderCardList.cachedState.screenPos.Y);
         }
 
@@ -213,9 +213,9 @@ namespace TriadBuddyPlugin
         private void DrawCardsTab()
         {
             bool showOwnedCheckbox = filterMode == 0;
-            searchFilterCard.Draw("##SearchFilterCard", WindowContentWidth * ImGuiHelpers.GlobalScale);
+            searchFilterCard.Draw("##SearchFilterCard", UiScale.Px(WindowContentWidth));
 
-            if (ImGui.BeginListBox("##cards", new Vector2(WindowContentWidth * ImGuiHelpers.GlobalScale, ImGui.GetTextLineHeightWithSpacing() * 10)))
+            if (ImGui.BeginListBox("##cards", new Vector2(UiScale.Px(WindowContentWidth), ImGui.GetTextLineHeightWithSpacing() * 10)))
             {
                 for (int idx = 0; idx < listCards.Count; idx++)
                 {
@@ -274,9 +274,9 @@ namespace TriadBuddyPlugin
 
         private void DrawNpcTab()
         {
-            searchFilterNpc.Draw("##SearchFilterNpc", WindowContentWidth * ImGuiHelpers.GlobalScale);
+            searchFilterNpc.Draw("##SearchFilterNpc", UiScale.Px(WindowContentWidth));
 
-            if (ImGui.BeginListBox("##npcs", new Vector2(WindowContentWidth * ImGuiHelpers.GlobalScale, ImGui.GetTextLineHeightWithSpacing() * 10)))
+            if (ImGui.BeginListBox("##npcs", new Vector2(UiScale.Px(WindowContentWidth), ImGui.GetTextLineHeightWithSpacing() * 10)))
             {
                 for (int idx = 0; idx < listNpcs.Count; idx++)
                 {
@@ -379,37 +379,40 @@ namespace TriadBuddyPlugin
                 {
                     var settingsDB = PlayerSettingsDB.Get();
 
-                    ImGui.BeginListBox("##cardReward", new Vector2(WindowContentWidth * ImGuiHelpers.GlobalScale, ImGui.GetTextLineHeightWithSpacing() * 4.5f));
-                    for (int idx = 0; idx < listNpcReward.Count; idx++)
+                    // 清單框整個捲出可見範圍時 BeginListBox 回 false，這時不可以 EndListBox。
+                    if (ImGui.BeginListBox("##cardReward", new Vector2(UiScale.Px(WindowContentWidth), ImGui.GetTextLineHeightWithSpacing() * 4.5f)))
                     {
-                        var (cardOb, cardListIdx) = listNpcReward[idx];
-                        bool isCardOwned = settingsDB.ownedCards.Contains(cardOb);
-
-                        var itemDesc = $"{CardUtils.GetOrderDesc(cardOb)} {CardUtils.GetUIDesc(cardOb)}";
-                        bool isSelected = selectedCardIdx == cardListIdx;
-
-                        if (isCardOwned)
+                        for (int idx = 0; idx < listNpcReward.Count; idx++)
                         {
-                            ImGui.PushStyleColor(ImGuiCol.Text, 0xffa8a8a8);
-                        }
+                            var (cardOb, cardListIdx) = listNpcReward[idx];
+                            bool isCardOwned = settingsDB.ownedCards.Contains(cardOb);
 
-                        if (ImGui.Selectable($"{CardUtils.GetRarityDesc(cardOb)}  {itemDesc}", isSelected))
-                        {
-                            selectedCardIdx = cardListIdx;
-                            OnCardSelectionChanged();
-                        }
+                            var itemDesc = $"{CardUtils.GetOrderDesc(cardOb)} {CardUtils.GetUIDesc(cardOb)}";
+                            bool isSelected = selectedCardIdx == cardListIdx;
 
-                        if (isCardOwned)
-                        {
-                            ImGui.PopStyleColor(1);
-                        }
+                            if (isCardOwned)
+                            {
+                                ImGui.PushStyleColor(ImGuiCol.Text, 0xffa8a8a8);
+                            }
 
-                        if (isSelected)
-                        {
-                            ImGui.SetItemDefaultFocus();
+                            if (ImGui.Selectable($"{CardUtils.GetRarityDesc(cardOb)}  {itemDesc}", isSelected))
+                            {
+                                selectedCardIdx = cardListIdx;
+                                OnCardSelectionChanged();
+                            }
+
+                            if (isCardOwned)
+                            {
+                                ImGui.PopStyleColor(1);
+                            }
+
+                            if (isSelected)
+                            {
+                                ImGui.SetItemDefaultFocus();
+                            }
                         }
+                        ImGui.EndListBox();
                     }
-                    ImGui.EndListBox();
                 }
                 else
                 {

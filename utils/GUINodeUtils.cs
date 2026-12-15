@@ -15,11 +15,9 @@ namespace MgAl2O4.Utils
         {
             if (maybeCompNode != null && (int)maybeCompNode->Type >= 1000)
             {
-                var compNode = (AtkComponentNode*)maybeCompNode;
-                if (compNode->Component->UldManager.NodeListCount == expectedNumChildren && childIdx < expectedNumChildren)
-                {
-                    return compNode->Component->UldManager.NodeList[childIdx];
-                }
+                // 元件還在載入時 Component／NodeList 可能是 null（NodeListCount 對得上也一樣）。
+                var compPtr = ((AtkComponentNode*)maybeCompNode)->Component;
+                return PickChildNode(compPtr, childIdx, expectedNumChildren);
             }
 
             return null;
@@ -27,7 +25,8 @@ namespace MgAl2O4.Utils
 
         public static unsafe AtkResNode* PickChildNode(AtkComponentBase* compPtr, int childIdx, int expectedNumChildren)
         {
-            if (compPtr != null && compPtr->UldManager.NodeListCount == expectedNumChildren && childIdx < expectedNumChildren)
+            if (compPtr != null && compPtr->UldManager.NodeList != null &&
+                compPtr->UldManager.NodeListCount == expectedNumChildren && childIdx >= 0 && childIdx < expectedNumChildren)
             {
                 return compPtr->UldManager.NodeList[childIdx];
             }
@@ -51,6 +50,33 @@ namespace MgAl2O4.Utils
             }
 
             return ConvertToNodeArr(listAddr);
+        }
+
+        // Same nodes and order as GetImmediateChildNodes, written into a caller-owned list instead of a new array.
+        public static unsafe void CollectImmediateChildNodes(AtkResNode* node, List<ulong> output)
+        {
+            output.Clear();
+            if (node != null && node->ChildNode != null)
+            {
+                output.Add((ulong)node->ChildNode);
+
+                node = node->ChildNode;
+                while (node->PrevSiblingNode != null)
+                {
+                    output.Add((ulong)node->PrevSiblingNode);
+                    node = node->PrevSiblingNode;
+                }
+            }
+        }
+
+        // Same nodes and order as GetAllChildNodes, written into a caller-owned list instead of a new array.
+        public static unsafe void CollectAllChildNodes(AtkResNode* node, List<ulong> output)
+        {
+            output.Clear();
+            if (node != null)
+            {
+                RecursiveAppendChildNodes(node, output);
+            }
         }
 
         public static unsafe AtkResNode*[]? GetAllChildNodes(AtkResNode* node)
@@ -115,6 +141,16 @@ namespace MgAl2O4.Utils
             return null;
         }
 
+        public static unsafe AtkResNode* PickNode(List<ulong> nodes, int nodeIdx, int expectedNumNodes)
+        {
+            if (nodes.Count == expectedNumNodes && nodeIdx < expectedNumNodes)
+            {
+                return (AtkResNode*)nodes[nodeIdx];
+            }
+
+            return null;
+        }
+
         public static unsafe AtkResNode* GetChildNode(AtkResNode* node)
         {
             return node != null ? node->ChildNode : null;
@@ -122,21 +158,30 @@ namespace MgAl2O4.Utils
 
         public static unsafe string? GetNodeTexturePath(AtkResNode* maybeImageNode)
         {
+            var texPathPtr = GetNodeTexturePathPtr(maybeImageNode);
+            return (texPathPtr == null) ? null : Marshal.PtrToStringAnsi((IntPtr)texPathPtr);
+        }
+
+        // NUL-terminated ANSI path inside the game's texture resource, or null; only valid until the game touches the node again.
+        public static unsafe byte* GetNodeTexturePathPtr(AtkResNode* maybeImageNode)
+        {
             if (maybeImageNode != null && maybeImageNode->Type == NodeType.Image)
             {
                 var imageNode = (AtkImageNode*)maybeImageNode;
-                if (imageNode->PartsList != null && imageNode->PartId <= imageNode->PartsList->PartCount)
+                var partsList = imageNode->PartsList;
+                if (partsList != null && partsList->Parts != null && imageNode->PartId < partsList->PartCount)
                 {
-                    var textureInfo = imageNode->PartsList->Parts[imageNode->PartId].UldAsset;
-                    var texType = textureInfo->AtkTexture.TextureType;
-                    if (texType == TextureType.Resource)
+                    var textureInfo = partsList->Parts[imageNode->PartId].UldAsset;
+                    if (textureInfo != null && textureInfo->AtkTexture.TextureType == TextureType.Resource)
                     {
-                        var texFileNameStdString = &textureInfo->AtkTexture.Resource->TexFileResourceHandle->ResourceHandle.FileName;
-                        var texString = texFileNameStdString->Length < 16
-                            ? Marshal.PtrToStringAnsi((IntPtr)texFileNameStdString->Buffer)
-                            : Marshal.PtrToStringAnsi((IntPtr)texFileNameStdString->BufferPtr);
-
-                        return texString;
+                        var resource = textureInfo->AtkTexture.Resource;
+                        if (resource != null && resource->TexFileResourceHandle != null)
+                        {
+                            var texFileNameStdString = &resource->TexFileResourceHandle->ResourceHandle.FileName;
+                            return texFileNameStdString->Length < 16
+                                ? texFileNameStdString->Buffer
+                                : texFileNameStdString->BufferPtr;
+                        }
                     }
                 }
             }
@@ -146,21 +191,30 @@ namespace MgAl2O4.Utils
 
         public static unsafe string? GetNodeText(AtkResNode* maybeTextNode)
         {
+            var textPtr = GetNodeTextPtr(maybeTextNode);
+            return (textPtr == null) ? null : Marshal.PtrToStringUTF8((IntPtr)textPtr);
+        }
+
+        // NUL-terminated UTF-8 text of a text node, or null; only valid until the game touches the node again.
+        public static unsafe byte* GetNodeTextPtr(AtkResNode* maybeTextNode)
+        {
             if (maybeTextNode != null && maybeTextNode->Type == NodeType.Text)
             {
                 var textNode = (AtkTextNode*)maybeTextNode;
-                var text = Marshal.PtrToStringUTF8(new IntPtr(textNode->NodeText.StringPtr));
-                return text;
+                return textNode->NodeText.StringPtr;
             }
 
             return null;
         }
 
+        // 往上走 ParentNode 的上界：正常視窗深度遠低於此，只防節點鏈成環時卡死在迴圈裡。
+        public const int MaxParentDepth = 64;
+
         public static unsafe Vector2 GetNodePosition(AtkResNode* node)
         {
             var pos = new Vector2(node->X, node->Y);
             var par = node->ParentNode;
-            while (par != null)
+            for (int depth = 0; par != null && depth < MaxParentDepth; depth++)
             {
                 pos *= new Vector2(par->ScaleX, par->ScaleY);
                 pos += new Vector2(par->X, par->Y);
@@ -174,7 +228,7 @@ namespace MgAl2O4.Utils
         {
             if (node == null) return new Vector2(1, 1);
             var scale = new Vector2(node->ScaleX, node->ScaleY);
-            while (node->ParentNode != null)
+            for (int depth = 0; node->ParentNode != null && depth < MaxParentDepth; depth++)
             {
                 node = node->ParentNode;
                 scale *= new Vector2(node->ScaleX, node->ScaleY);
@@ -248,7 +302,10 @@ namespace MgAl2O4.Utils
                 else
                 {
                     var compNode = (AtkComponentNode*)node;
-                    for (int idx = 0; idx < compNode->Component->UldManager.NodeListCount; idx++)
+                    // 🔴 NodeListCount 非 0 不保證 NodeList 已配置（元件還在載入時就是 null），
+                    //    Component 本身也可能還沒建好——上界之外還要判這兩層指標。
+                    var compNodeList = compNode->Component != null ? compNode->Component->UldManager.NodeList : null;
+                    for (int idx = 0; compNodeList != null && idx < compNode->Component->UldManager.NodeListCount; idx++)
                     {
                         hasParsableChildNodes = RecursiveAppendParsableChildNodes(compNode->Component->UldManager.NodeList[idx], depth + 1, numChildNodes, list, debugPath + "," + numChildNodes);
                         numChildNodes++;

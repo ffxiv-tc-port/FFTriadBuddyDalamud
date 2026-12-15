@@ -1,4 +1,5 @@
-﻿using System;
+﻿using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using System;
 using System.Runtime.InteropServices;
 
 namespace TriadBuddyPlugin
@@ -14,7 +15,7 @@ namespace TriadBuddyPlugin
         private readonly IsNpcBeatenDelegate? IsNpcBeatenFunc;
         private readonly IntPtr UIStatePtr;
 
-        public UnsafeReaderTriadCards()
+        public unsafe UnsafeReaderTriadCards()
         {
             IntPtr IsCardOwnedPtr = IntPtr.Zero;
             IntPtr IsNpcBeatenPtr = IntPtr.Zero;
@@ -29,15 +30,12 @@ namespace TriadBuddyPlugin
 
                     IsNpcBeatenPtr = Service.sigScanner.ScanText("40 53 48 83 ec 20 8d 82 fe ff dc ff");
 
-                    // IsTriadCardOwned(void* uiState, ushort cardId)
-                    //   used by GSInfoCardList's agent, function preparing card lists
-                    //   +0x30 ptr to end of list, +0x10c used filter (all, only owned, only missing)
-                    //   break on end of list write, check loops counting cards at function start in filter == 1 scope
-
-                    IsCardOwnedPtr = Service.sigScanner.ScanText("40 53 48 83 ec 20 48 8b d9 66 85 d2 74 3b 0f");
-
-                    // UIState addr, use LEA opcode before calling IsTriadCardOwned, same function as described above
-                    UIStatePtr = Service.sigScanner.GetStaticAddressFromSig("48 8d 0d ?? ?? ?? ?? e8 ?? ?? ?? ?? 84 c0 74 0f 8b cb");
+                    // IsTriadCardOwned(UIState*, ushort cardId) and the UIState address come from ClientStructs
+                    // (UIState.IsTripleTriadCardUnlocked / UIState.Instance), resolved by Dalamud with uniqueness checks;
+                    // the old hand-written UIState signature had several hits and took the first one silently.
+                    // Instance() throws when unresolved, which lands in the catch below and turns the reader off.
+                    IsCardOwnedPtr = (IntPtr)UIState.MemberFunctionPointers.IsTripleTriadCardUnlocked;
+                    UIStatePtr = (IntPtr)UIState.Instance();
                 }
                 catch (Exception ex)
                 {

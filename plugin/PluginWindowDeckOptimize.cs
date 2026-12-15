@@ -1,4 +1,4 @@
-﻿using Dalamud;
+using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Components;
@@ -10,6 +10,7 @@ using FFTriadBuddy;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using TriadBuddy;
 
 namespace TriadBuddyPlugin
@@ -83,10 +84,6 @@ namespace TriadBuddyPlugin
             cardImageBox.Y = cardImagePos[4].Y + cardImageSize.Y;
 
             SizeCondition = ImGuiCond.None;
-            SizeConstraints = new WindowSizeConstraints
-            {
-                MinimumSize = new Vector2(cardImageSize.X * 4, (cardImageSize.Y * 2) + ImGui.GetTextLineHeight() * 8),
-            };
 
             if (Plugin.CurrentLocManager != null)
             {
@@ -113,6 +110,17 @@ namespace TriadBuddyPlugin
         public void Dispose()
         {
             // ...
+        }
+
+        // 建構子不在框架執行緒、沒有 ImGui 字級可讀，所以在這裡算。卡圖以原始像素畫、文字高度已含縮放，
+        // 而 Window 會再乘一次 GlobalScale，所以整個除回去。
+        public override void PreDraw()
+        {
+            base.PreDraw();
+            SizeConstraints = new WindowSizeConstraints
+            {
+                MinimumSize = new Vector2(cardImageSize.X * 4, (cardImageSize.Y * 2) + ImGui.GetTextLineHeight() * 8) / ImGuiHelpers.GlobalScale,
+            };
         }
 
         private void UpdateLocalizationCache()
@@ -262,7 +270,7 @@ namespace TriadBuddyPlugin
             var currentPos = ImGui.GetCursorPos();
             var availRegionWidth = ImGui.GetWindowContentRegionMax().X - ImGui.GetWindowContentRegionMin().X;
 
-            ImGui.SetCursorPos(new Vector2(availRegionWidth - (20 * ImGuiHelpers.GlobalScale), orgPos.Y));
+            ImGui.SetCursorPos(new Vector2(availRegionWidth - (UiScale.Px(20)), orgPos.Y));
             if (ImGuiComponents.IconButton(FontAwesomeIcon.Cog))
             {
                 OnConfigRequested?.Invoke();
@@ -273,8 +281,8 @@ namespace TriadBuddyPlugin
             ImGui.SameLine();
             ImGui.Dummy(new Vector2(75 * 2, 1));
 
-            var centerOffset = new Vector2((availRegionWidth - cardImageBox.X) / 2, 10 * ImGuiHelpers.GlobalScale);
-            var footerPosY = currentPos.Y + cardImageBox.Y + (20 * ImGuiHelpers.GlobalScale);
+            var centerOffset = new Vector2((availRegionWidth - cardImageBox.X) / 2, UiScale.Px(10));
+            var footerPosY = currentPos.Y + cardImageBox.Y + (UiScale.Px(20));
 
             for (int idx = 0; idx < cardImagePos.Length; idx++)
             {
@@ -337,7 +345,7 @@ namespace TriadBuddyPlugin
             if (!isOptimizerRunning)
             {
                 var textSize = ImGui.CalcTextSize(locOptimizeGuess);
-                textSize.X += 75.0f * ImGuiHelpers.GlobalScale;
+                textSize.X += UiScale.Px(75.0f);
                 if (ImGui.Button(locOptimizeGuess, new Vector2(textSize.X, 0)))
                 {
                     OptimizerGuess();
@@ -398,7 +406,7 @@ namespace TriadBuddyPlugin
                     var textSizeR = ImGui.CalcTextSize(textR);
                     var textSizePadding = ImGui.CalcTextSize("#");
 
-                    var padding = 0 * ImGuiHelpers.GlobalScale;
+                    var padding = UiScale.Px(0);
                     var relativeDrawY = cardImageSize.Y * 3 / 4;
                     if (relativeDrawY + padding + textSizeD.Y > cardImageSize.Y)
                     {
@@ -508,7 +516,23 @@ namespace TriadBuddyPlugin
             }
         }
 
+        // async void：漏出去的例外沒有人接，會直接結束整個遊戲，所以整段在這裡接住。
+        // 失敗時把「執行中」收掉，按鈕回到可以重新開始的狀態。
         private async void StartOptimizer()
+        {
+            try
+            {
+                await StartOptimizerInner();
+            }
+            catch (Exception ex)
+            {
+                Service.logger.Error(ex, "Deck optimizer failed");
+                isOptimizerRunning = false;
+                optimizerTimeRemainingDesc = "--";
+            }
+        }
+
+        private async Task StartOptimizerInner()
         {
             if (!CanRunOptimizer())
             {
@@ -548,6 +572,12 @@ namespace TriadBuddyPlugin
 
         private void AbortOptimizer()
         {
+            if (solver != null)
+            {
+                solver.AbortOptimizer(forUnload: false);
+                return;
+            }
+
             deckOptimizer.SetPaused(false);
             deckOptimizer.AbortProcess();
         }

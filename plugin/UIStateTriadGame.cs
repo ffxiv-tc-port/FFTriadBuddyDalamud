@@ -57,6 +57,7 @@ namespace TriadBuddyPlugin
         public UIStateTriadCard[] redDeck = new UIStateTriadCard[5];
         public UIStateTriadCard[] board = new UIStateTriadCard[9];
         public bool isPvP;
+        public bool localIsBlue = true;
         public byte move;
 
         public bool Equals(UIStateTriadGame? other)
@@ -71,13 +72,18 @@ namespace TriadBuddyPlugin
                 return false;
             }
 
-            // not real list comparison, but will be enough here
-            if (rules.Count != other.rules.Count || !rules.TrueForAll(x => other.rules.Contains(x)))
+            if (isPvP != other.isPvP || localIsBlue != other.localIsBlue)
             {
                 return false;
             }
 
-            if (redPlayerDesc.Count != other.redPlayerDesc.Count || !redPlayerDesc.TrueForAll(x => other.redPlayerDesc.Contains(x)))
+            // not real list comparison, but will be enough here
+            if (rules.Count != other.rules.Count || !ContainsAll(other.rules, rules))
+            {
+                return false;
+            }
+
+            if (redPlayerDesc.Count != other.redPlayerDesc.Count || !ContainsAll(other.redPlayerDesc, redPlayerDesc))
             {
                 return false;
             }
@@ -103,6 +109,20 @@ namespace TriadBuddyPlugin
             for (int idx = 0; idx < blueDeck.Length; idx++)
             {
                 if (HasCardDiffs(blueDeck[idx], other.blueDeck[idx]) || HasCardDiffs(redDeck[idx], other.redDeck[idx]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Same answer as items.TrueForAll(x => container.Contains(x)), without a closure per call.
+        private static bool ContainsAll(List<string> container, List<string> items)
+        {
+            foreach (var item in items)
+            {
+                if (!container.Contains(item))
                 {
                     return false;
                 }
@@ -173,22 +193,33 @@ namespace TriadBuddyPlugin
             screenOb.mods = ToTriadModifier(ctx);
             screenOb.turnState = (move == 0) ? ScannerTriad.ETurnState.Waiting : ScannerTriad.ETurnState.Active;
 
+            // when local player is red, swap blue/red roles so solver always treats local as blue
+            var localDeck = localIsBlue ? blueDeck : redDeck;
+            var opponentDeck = localIsBlue ? redDeck : blueDeck;
+            ETriadCardOwner localOwner = localIsBlue ? ETriadCardOwner.Blue : ETriadCardOwner.Red;
+            ETriadCardOwner opponentOwner = localIsBlue ? ETriadCardOwner.Red : ETriadCardOwner.Blue;
+
             for (int idx = 0; idx < board.Length; idx++)
             {
                 screenOb.board[idx] = board[idx].ToTriadCard(ctx);
-                screenOb.boardOwner[idx] =
+                ETriadCardOwner rawOwner =
                     (board[idx].owner == 1) ? ETriadCardOwner.Blue :
                     (board[idx].owner == 2) ? ETriadCardOwner.Red :
                      ETriadCardOwner.Unknown;
+                // remap to local=blue perspective
+                screenOb.boardOwner[idx] =
+                    (rawOwner == localOwner) ? ETriadCardOwner.Blue :
+                    (rawOwner == opponentOwner) ? ETriadCardOwner.Red :
+                    ETriadCardOwner.Unknown;
             }
 
             bool hasForcedMove = (move == 2);
-            for (int idx = 0; idx < blueDeck.Length; idx++)
+            for (int idx = 0; idx < localDeck.Length; idx++)
             {
-                screenOb.blueDeck[idx] = blueDeck[idx].ToTriadCard(ctx);
-                screenOb.redDeck[idx] = redDeck[idx].ToTriadCard(ctx);
+                screenOb.blueDeck[idx] = localDeck[idx].ToTriadCard(ctx);
+                screenOb.redDeck[idx] = opponentDeck[idx].ToTriadCard(ctx);
 
-                if (hasForcedMove && blueDeck[idx].isPresent && !blueDeck[idx].isLocked)
+                if (hasForcedMove && localDeck[idx].isPresent && !localDeck[idx].isLocked)
                 {
                     screenOb.forcedBlueCard = screenOb.blueDeck[idx];
                 }
